@@ -16,7 +16,7 @@
     "servicesapi": {
       "root": "services/servicesapi",
       "framework": "express",
-      "buildCommand": "npm --prefix ../../packages/shared run build && npm run build"
+      "buildCommand": "mkdir -p ../../packages/shared/node_modules && ln -sfn \"$PWD/node_modules/zod\" ../../packages/shared/node_modules/zod && npm --prefix ../../packages/shared run build && npm run build"
     }
   },
   "rewrites": [
