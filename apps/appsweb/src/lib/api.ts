@@ -37,7 +37,7 @@ export async function apiFetchJson<T>(url: string, init?: RequestInit): Promise<
   } catch {
     throw new Error(
       res.ok
-        ? "El servidor respondió en un formato inesperado (no JSON)."
+        ? "El servidor respondiÃ³ en un formato inesperado (no JSON)."
         : `Error del servidor (${res.status}). Verifica API_URL, DATABASE_URL y REDIS_URL en Vercel.`
     );
   }
@@ -68,4 +68,21 @@ export async function createTrack(payload: CreateTrackPayload): Promise<TrackIte
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+export async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const baseUrl = (process.env.API_URL ?? "").replace(/\/+$/, "");
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  const targetUrl = baseUrl ? `${baseUrl}${cleanPath}` : cleanPath;
+
+  const res = await fetch(targetUrl, {
+    ...init,
+    cache: "no-store",
+  });
+
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(text || `Error HTTP ${res.status}`);
+  }
+
+  return (text ? JSON.parse(text) : null) as T;
 }
