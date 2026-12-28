@@ -8,7 +8,7 @@ interface StudioFormProps {
   onCreated: (data: { track: { id: string; title: string; share_slug: string }; version: { id: string; version_number: number; status: string } }) => void;
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
 
 export function StudioForm({ onCreated }: StudioFormProps) {
   const [title, setTitle] = useState('Carta en melodía');
@@ -44,7 +44,7 @@ export function StudioForm({ onCreated }: StudioFormProps) {
         ideaOrStory: ideaOrStory || undefined,
       };
 
-      const res = await fetch(`${API_URL}/api/tracks`, {
+      const res = await fetch(`/api/proxy?path=/api/tracks`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

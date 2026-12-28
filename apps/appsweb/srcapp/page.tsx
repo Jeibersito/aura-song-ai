@@ -9,7 +9,7 @@ interface TrackState {
   version: { id: string; version_number: number; status: string };
 }
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
 
 export default function HomePage() {
   const [current, setCurrent] = useState<TrackState | null>(null);
@@ -35,7 +35,7 @@ export default function HomePage() {
 
     try {
       const res = await fetch(
-        `${API_URL}/api/tracks/${current.track.id}/versions/${current.version.id}/edit`,
+        `/api/proxy?path=/api/tracks/${current.track.id}/versions/${current.version.id}/edit`,
         {
           method: 'POST',
           headers: {
@@ -87,7 +87,7 @@ export default function HomePage() {
               </p>
             </div>
             <a
-              href={`${API_URL}/api/tracks/share/${current.track.share_slug}`}
+              href={`/api/proxy?path=/api/tracks/share/${current.track.share_slug}`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-2 rounded-lg border border-zinc-700 px-3 py-2 text-xs hover:bg-zinc-800"
