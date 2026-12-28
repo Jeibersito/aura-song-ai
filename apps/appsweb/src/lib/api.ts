@@ -1,27 +1,71 @@
-﻿export function getApiUrl(): string {
-  const apiUrl = process.env.API_URL;
-  if (!apiUrl) {
-    throw new Error("Falta la variable de entorno API_URL");
-  }
-  return apiUrl;
+export interface TrackItem {
+  id: string;
+  title?: string;
+  prompt?: string;
+  genre?: string;
+  bpm?: number;
+  durationSec?: number;
+  status?: string;
+  audioUrl?: string;
+  createdAt?: string;
 }
 
-export async function apiFetch<T>(
-  path: string,
-  init?: RequestInit
-): Promise<T> {
-  const baseUrl = getApiUrl().replace(/\/+$/, "");
-  const normalizedPath = path.replace(/^\/+/, "");
-  const url = new URL(`${baseUrl}/${normalizedPath}`);
+export interface CreateTrackPayload {
+  prompt: string;
+  genre: string;
+  mood: string;
+  bpm: number;
+  durationSec: number;
+  title?: string;
+}
 
-  const response = await fetch(url, {
+export async function apiFetchJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, {
     ...init,
+    headers: {
+      "Content-Type": "application/json",
+      ...(init?.headers ?? {}),
+    },
     cache: "no-store",
   });
 
-  if (!response.ok) {
-    throw new Error(`Error ${response.status} al consultar ${url.pathname}`);
+  const text = await res.text();
+  let data: unknown = null;
+
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    throw new Error(
+      res.ok
+        ? "El servidor respondió en un formato inesperado (no JSON)."
+        : `Error del servidor (${res.status}). Verifica API_URL, DATABASE_URL y REDIS_URL en Vercel.`
+    );
   }
 
-  return response.json() as Promise<T>;
+  if (!res.ok) {
+    const serverMessage =
+      typeof data === "object" && data !== null && "error" in data
+        ? String((data as { error: unknown }).error)
+        : `Error HTTP ${res.status}`;
+    throw new Error(serverMessage);
+  }
+
+  return data as T;
+}
+
+export async function listTracks(): Promise<TrackItem[]> {
+  const data = await apiFetchJson<TrackItem[] | { tracks?: TrackItem[]; data?: TrackItem[] }>(
+    "/api/proxy?path=/api/tracks"
+  );
+  if (Array.isArray(data)) return data;
+  if (data && Array.isArray(data.tracks)) return data.tracks;
+  if (data && Array.isArray(data.data)) return data.data;
+  return [];
+}
+
+export async function createTrack(payload: CreateTrackPayload): Promise<TrackItem> {
+  return apiFetchJson<TrackItem>("/api/proxy?path=/api/tracks", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
 }

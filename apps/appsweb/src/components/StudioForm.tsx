@@ -1,181 +1,252 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { Sparkles, Gift, Music } from 'lucide-react';
-import type { CreateTrackInput } from '@aimusic/shared';
+import { useCallback, useEffect, useState } from "react";
+import { createTrack, listTracks, type TrackItem } from "@/lib/api";
 
-interface StudioFormProps {
-  onCreated: (data: { track: { id: string; title: string; share_slug: string }; version: { id: string; version_number: number; status: string } }) => void;
+const PROMPT_PRESETS = [
+  "Beat lo-fi nostálgico con piano suave, lluvia sutil y bajo cálido",
+  "Reggaetón futurista oscuro con sintetizadores brillantes y 808 profundo",
+  "Synthwave nocturno estilo años 80 para manejar por la ciudad",
+  "Afrobeats alegre con percusión orgánica y guitarra eléctrica limpia",
+];
+
+function getStatusClass(status?: string) {
+  const s = (status ?? "queued").toLowerCase();
+  if (s === "done" || s === "completed" || s === "ready") return "status-pill status-done";
+  if (s === "error" || s === "failed") return "status-pill status-error";
+  return "status-pill status-queued";
 }
 
+export default function StudioForm() {
+  const [title, setTitle] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [genre, setGenre] = useState("Electronic");
+  const [mood, setMood] = useState("Energético");
+  const [bpm, setBpm] = useState(120);
+  const [durationSec, setDurationSec] = useState(30);
 
-
-export function StudioForm({ onCreated }: StudioFormProps) {
-  const [title, setTitle] = useState('Carta en melodía');
-  const [mode, setMode] = useState<CreateTrackInput['mode']>('emotion');
-  const [currentMood, setCurrentMood] = useState('Melancólico');
-  const [targetMood, setTargetMood] = useState('Esperanzador');
-  const [genre, setGenre] = useState('Indie Pop Acústico');
-  const [occasion, setOccasion] = useState<NonNullable<CreateTrackInput['occasion']>>('gift');
-  const [recipientName, setRecipientName] = useState('');
-  const [ideaOrStory, setIdeaOrStory] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [loadingList, setLoadingList] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<TrackItem[]>([]);
+
+  const loadTracks = useCallback(async () => {
+    setLoadingList(true);
+    setError(null);
+    try {
+      const items = await listTracks();
+      setTracks(items);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No se pudieron cargar las pistas.");
+    } finally {
+      setLoadingList(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTracks();
+  }, [loadTracks]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
+    if (!prompt.trim()) {
+      setError("Escribe una descripción de la pista que quieres generar.");
+      return;
+    }
+
+    setSubmitting(true);
     setError(null);
+    setSuccess(null);
 
     try {
-      const payload: CreateTrackInput = {
-        title,
-        mode,
-        currentMood,
-        targetMood,
-        intensity: 7,
+      const created = await createTrack({
+        title: title.trim() || undefined,
+        prompt: prompt.trim(),
         genre,
-        language: 'es',
-        durationSec: 90,
-        generateLyricsWithAi: true,
-        voiceCloneConsent: false,
-        occasion: mode === 'occasion' ? occasion : undefined,
-        recipientName: recipientName || undefined,
-        ideaOrStory: ideaOrStory || undefined,
-      };
-
-      const res = await fetch(`/api/proxy?path=/api/tracks`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          // Demo local; reemplazar por token JWT real al activar auth
-          'x-user-id': '00000000-0000-0000-0000-000000000001',
-        },
-        body: JSON.stringify(payload),
+        mood,
+        bpm: Number(bpm) || 120,
+        durationSec: Number(durationSec) || 30,
       });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'No se pudo crear la canción');
-      }
-      onCreated(data);
+      setSuccess("Pista enviada a la cola de generación.");
+      setTitle("");
+      setPrompt("");
+      setTracks((prev) => [created, ...prev]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error inesperado');
+      setError(err instanceof Error ? err.message : "No se pudo crear la pista.");
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900/70 p-6">
-      <div className="flex items-center gap-2 text-lg font-semibold">
-        <Sparkles className="h-5 w-5 text-violet-400" />
-        <span>Crear canción personalizada</span>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Título</label>
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-            required
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Modo de creación</label>
-          <select
-            value={mode}
-            onChange={(e) => setMode(e.target.value as CreateTrackInput['mode'])}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-          >
-            <option value="emotion">Basada en emociones</option>
-            <option value="occasion">Ocasión especial / regalo</option>
-            <option value="idea">Idea, historia o poema</option>
-            <option value="instrumental">Instrumental</option>
-          </select>
-        </div>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Cómo te sientes hoy</label>
-          <input
-            value={currentMood}
-            onChange={(e) => setCurrentMood(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Emoción que buscas</label>
-          <input
-            value={targetMood}
-            onChange={(e) => setTargetMood(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs text-zinc-400">Género / estilo</label>
-          <input
-            value={genre}
-            onChange={(e) => setGenre(e.target.value)}
-            className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-          />
-        </div>
-      </div>
-
-      {mode === 'occasion' && (
-        <div className="grid gap-4 sm:grid-cols-2">
+    <div className="grid-studio">
+      <section className="panel">
+        <div className="panel-header">
           <div>
-            <label className="mb-1 block text-xs text-zinc-400">Ocasión</label>
-            <select
-              value={occasion}
-              onChange={(e) => setOccasion(e.target.value as NonNullable<CreateTrackInput['occasion']>)}
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-            >
-              <option value="birthday">Cumpleaños</option>
-              <option value="anniversary">Aniversario</option>
-              <option value="wedding">Boda</option>
-              <option value="christmas">Navidad</option>
-              <option value="new_year">Año Nuevo</option>
-              <option value="friendship">Amistad</option>
-              <option value="gift">Regalo digital</option>
-            </select>
+            <h2 className="panel-title">Nueva pista</h2>
+            <p className="panel-caption">Describe el estilo, instrumentos y vibra</p>
           </div>
-          <div>
-            <label className="mb-1 block text-xs text-zinc-400">Nombre del destinatario</label>
+        </div>
+
+        {error && <div className="alert alert-error">{error}</div>}
+        {success && <div className="alert alert-ok">{success}</div>}
+
+        <form onSubmit={handleSubmit}>
+          <div className="field">
+            <label htmlFor="track-title">Título (opcional)</label>
             <input
-              value={recipientName}
-              onChange={(e) => setRecipientName(e.target.value)}
-              placeholder="Ej. Sofía"
-              className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
+              id="track-title"
+              className="input"
+              placeholder="Ej: Noche en Caracas"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
             />
           </div>
+
+          <div className="field">
+            <label htmlFor="track-prompt">Prompt musical</label>
+            <textarea
+              id="track-prompt"
+              className="textarea"
+              placeholder="Ej: Trap melódico con guitarras ambientales, hi-hats rápidos y bajo profundo..."
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+            />
+            <div className="chips">
+              {PROMPT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className="chip"
+                  onClick={() => setPrompt(preset)}
+                >
+                  {preset.slice(0, 28)}…
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="row-2">
+            <div className="field">
+              <label htmlFor="track-genre">Género</label>
+              <select
+                id="track-genre"
+                className="select"
+                value={genre}
+                onChange={(e) => setGenre(e.target.value)}
+              >
+                <option value="Electronic">Electronic</option>
+                <option value="Lo-Fi">Lo-Fi</option>
+                <option value="Hip-Hop / Trap">Hip-Hop / Trap</option>
+                <option value="Reggaetón">Reggaetón</option>
+                <option value="Pop">Pop</option>
+                <option value="Synthwave">Synthwave</option>
+                <option value="Afrobeats">Afrobeats</option>
+                <option value="Ambient">Ambient</option>
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="track-mood">Estado / Vibra</label>
+              <select
+                id="track-mood"
+                className="select"
+                value={mood}
+                onChange={(e) => setMood(e.target.value)}
+              >
+                <option value="Energético">Energético</option>
+                <option value="Nostálgico">Nostálgico</option>
+                <option value="Oscuro">Oscuro</option>
+                <option value="Relajado">Relajado</option>
+                <option value="Épico">Épico</option>
+                <option value="Romántico">Romántico</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="row-2">
+            <div className="field">
+              <label htmlFor="track-bpm">BPM</label>
+              <input
+                id="track-bpm"
+                className="input"
+                type="number"
+                min={60}
+                max={200}
+                value={bpm}
+                onChange={(e) => setBpm(Number(e.target.value))}
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="track-duration">Duración (segundos)</label>
+              <input
+                id="track-duration"
+                className="input"
+                type="number"
+                min={10}
+                max={240}
+                value={durationSec}
+                onChange={(e) => setDurationSec(Number(e.target.value))}
+              />
+            </div>
+          </div>
+
+          <button type="submit" className="btn-primary" disabled={submitting}>
+            {submitting ? "Generando pista…" : "Generar pista"}
+          </button>
+        </form>
+      </section>
+
+      <section className="panel">
+        <div className="panel-header">
+          <div>
+            <h2 className="panel-title">Biblioteca reciente</h2>
+            <p className="panel-caption">
+              {loadingList ? "Actualizando…" : `${tracks.length} pista(s) en tu estudio`}
+            </p>
+          </div>
+          <button type="button" className="btn-ghost" onClick={loadTracks}>
+            Recargar
+          </button>
         </div>
-      )}
 
-      <div>
-        <label className="mb-1 block text-xs text-zinc-400">Historia, dedicatoria o recuerdos</label>
-        <textarea
-          rows={3}
-          value={ideaOrStory}
-          onChange={(e) => setIdeaOrStory(e.target.value)}
-          placeholder="Cuéntame un recuerdo, frase o mensaje que quieras escuchar en la canción..."
-          className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm"
-        />
-      </div>
-
-      {error && <p className="text-sm text-rose-400">{error}</p>}
-
-      <button
-        type="submit"
-        disabled={loading}
-        className="inline-flex items-center gap-2 rounded-xl bg-violet-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500 disabled:opacity-50"
-      >
-        {mode === 'occasion' ? <Gift className="h-4 w-4" /> : <Music className="h-4 w-4" />}
-        {loading ? 'Encolando canción...' : 'Generar canción'}
-      </button>
-    </form>
+        {loadingList ? (
+          <div className="empty-state">Cargando pistas desde el servidor…</div>
+        ) : tracks.length === 0 ? (
+          <div className="empty-state">
+            Todavía no hay pistas generadas. Crea tu primera mezcla en el panel izquierdo.
+          </div>
+        ) : (
+          <div className="track-list">
+            {tracks.map((track) => (
+              <article key={track.id} className="track-card">
+                <div className="track-top">
+                  <h3 className="track-title">
+                    {track.title || track.prompt?.slice(0, 42) || "Pista sin título"}
+                  </h3>
+                  <span className={getStatusClass(track.status)}>
+                    {track.status || "queued"}
+                  </span>
+                </div>
+                <p className="track-meta">
+                  {[
+                    track.genre,
+                    track.bpm ? `${track.bpm} BPM` : null,
+                    track.durationSec ? `${track.durationSec}s` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || track.id}
+                </p>
+                {track.audioUrl && (
+                  <audio className="audio-player" controls src={track.audioUrl} />
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }
