@@ -15,7 +15,8 @@
     },
     "servicesapi": {
       "root": "services/servicesapi",
-      "framework": "express"
+      "framework": "express",
+      "buildCommand": "npm --prefix ../../packages/shared run build && npm run build"
     }
   },
   "rewrites": [
